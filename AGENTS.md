@@ -104,3 +104,5 @@ For every optimization: provide exact commands, commit/artifact/runtime, input f
 ### Cross-platform full-host capture
 
 Use `runtime_report.py --exe micropython.exe --variant instrument --script app.py --out session` or the corresponding Linux executable. WASM uses `--wasm micropython.mjs --variant instrument --runtime deno`; stage each asset with `--asset`. For raytracer regression use `profile_matrix.py` (same original/optimized scripts, three untraced trials and captured draw counts; instrument compares actual RGB565 frame hashes). Open `events.bin` with `view.py --events` for offline call sites. Do not equate headless counters with pixels; browser/Node/Deno all use the compiled C backend, not a shim. Browser runs should be finite or use a Worker. See the [tool README](tools/pe-headless/README.md).
+
+For multi-file WASM projects prefer `--asset-dir assets --asset-dir libs` or `--asset-root /path/project` together with `--cwd /path/project`. Nested directories, empty directories and script paths are retained in MEMFS; no host filesystem mount or writeback. See the README for limits and collision rules.

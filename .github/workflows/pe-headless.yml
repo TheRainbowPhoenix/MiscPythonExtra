@@ -26,6 +26,8 @@ jobs:
         run: python3 tools/pe-headless/test_drawtrace.py
       - name: Test headless runtime report parser
         run: python3 tools/pe-headless/test_runtime_report.py
+      - name: Test recursive WASM asset staging
+        run: node tools/pe-headless/test_asset_dirs.mjs
       - name: Test standalone USB bridge
         run: python3 tools/pe-headless/test_usb_bridge.py
       - name: Verify optimized raytracer emits identical frame pixels

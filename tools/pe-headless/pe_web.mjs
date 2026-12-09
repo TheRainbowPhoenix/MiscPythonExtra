@@ -8,7 +8,7 @@ export async function runPythonExtra(mp, source, {variant="plain", capture=true,
             [capture ? (graphicsOnly ? 2 : 1) : 0]);
         if (rc) throw Error("capture setup failed: "+rc);
     }
-    mp.FS.mkdir("/work");
+    if (!mp.FS.analyzePath("/work").exists) mp.FS.mkdir("/work");
     for (const [name, data] of Object.entries(assets)) {
         const parts = name.split("/");
         if (parts.some(p=>!p || p==="." || p===".." || p.includes("\\"))) throw Error("invalid VFS asset path");
@@ -19,7 +19,8 @@ export async function runPythonExtra(mp, source, {variant="plain", capture=true,
         mp.FS.writeFile("/work/"+name,data);
     }
     mp.FS.chdir("/work");
-    mp.runPython("import sys\nsys.path.insert(0, '/work')\n__file__ = "+JSON.stringify("/work/"+filename));
+    const scriptDir="/work/"+filename.split("/").slice(0,-1).join("/");
+    mp.runPython("import sys\nsys.path.insert(0, '/work')\nsys.path.insert(0, "+JSON.stringify(scriptDir)+")\n__file__ = "+JSON.stringify("/work/"+filename));
     const start=performance.now();
     let elapsed;
     try {

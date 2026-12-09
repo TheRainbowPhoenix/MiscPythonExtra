@@ -83,6 +83,8 @@ def main():
     p.add_argument("--variant", choices=("plain", "headless", "instrument"), help="default: native headless or plain WASM")
     p.add_argument("--graphics-only", action="store_true", help="full host: omit VM/storage/GC events for high-volume graphics workloads")
     p.add_argument("--asset", action="append", default=[], type=Path, help="stage file relative to cwd in WASM VFS")
+    p.add_argument("--asset-dir", action="append", default=[], type=Path, help="recursively stage a folder, retaining its relative path or basename")
+    p.add_argument("--asset-root", type=Path, help="stage entire project root into /work, retaining nested paths and empty directories")
     p.add_argument("--runtime", choices=("node", "deno"), default="node")
     p.add_argument("--script", type=Path, required=True)
     p.add_argument("--cwd", type=Path, help="defaults to script directory")
@@ -95,6 +97,8 @@ def main():
     script, out = a.script.resolve(strict=True), a.out.resolve()
     cwd = a.cwd.resolve(strict=True) if a.cwd else script.parent
     binary = (a.exe or a.wasm).resolve(strict=True)
+    if a.exe and (a.asset or a.asset_dir or a.asset_root):
+        p.error("asset staging is WASM-only; native programs use --cwd")
     out.mkdir(parents=True, exist_ok=False)
     variant = a.variant or ("headless" if a.exe else "plain")
     trace = out / ("events.bin" if variant == "instrument" else "graphics.draw")
@@ -111,7 +115,12 @@ def main():
                ["deno", "run", "--allow-read", "--allow-env", "--allow-sys", "--allow-write="+str(out)])
         cmd += [str(runner), str(binary), str(script), str(out), variant,
                 "off" if a.no_trace else ("graphics" if a.graphics_only else "trace")]
-        cmd += [str((cwd / path).resolve(strict=True)) for path in a.asset]
+        if a.asset_root:
+            cmd += ["--asset-root", str(cwd / a.asset_root)]
+        for path in a.asset_dir:
+            cmd += ["--asset-dir", str(cwd / path)]
+        for path in a.asset:
+            cmd += ["--asset", str(cwd / path)]
     start = time.monotonic_ns()
     status, rc, error = "ok", None, None
     with (out / "stdout.txt").open("wb") as stdout, (out / "stderr.txt").open("wb") as stderr:
