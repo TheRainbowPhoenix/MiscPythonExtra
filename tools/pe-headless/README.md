@@ -1,5 +1,19 @@
 # pe-headless — local inspector & USB remote
 
+## Headless reports for agents and humans
+
+Start with [AGENTS.md](../../AGENTS.md) for runtime selection, GUI/fonts, cinput, asset packs, optimization and C++ porting. No Tk or pygame is required for the CLI:
+
+```sh
+python3 tools/pe-headless/runtime_report.py --exe /path/to/micropython \
+  --script tools/pe-headless/fixtures/runtime_smoke.py --out /tmp/pe-native
+python3 tools/pe-headless/runtime_report.py --wasm /path/to/micropython.mjs \
+  --runtime deno --script tools/pe-headless/fixtures/runtime_smoke.py --out /tmp/pe-deno
+```
+
+Use a new output directory each run. Each report includes artifact hashes, runtime status, elapsed host time, app-emitted PE_METRIC JSON, draw-call/frame summaries and raw logs/traces. Use --no-trace for a separate native timing baseline. Only trusted scripts; a timeout is not a security sandbox. WASM currently has no gint and its runner only executes single-file logic. See [verified CI artifact execution](https://github.com/TheRainbowPhoenix/PythonExtra/actions/runs/48398424893) and [raw evidence](https://github.com/TheRainbowPhoenix/PythonExtra/actions/runs/48398424893/artifacts/16331761929).
+
+
 ```sh
 # Linux: capture a game without a framebuffer
 PE_DRAW_TRACE=/tmp/graphics.draw /path/to/micropython render_raytracer.py

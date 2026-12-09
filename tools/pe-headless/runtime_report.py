@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import statistics
 import subprocess
 import sys
 import time
@@ -46,7 +47,7 @@ def summarize_trace(path):
         if not values:
             return None
         values = sorted(values)
-        return {"min": values[0], "median": values[(len(values)-1)//2],
+        return {"min": values[0], "median": statistics.median(values),
                 "p95": values[math.ceil(.95*len(values))-1], "max": values[-1],
                 "mean": sum(values)/len(values)}
     return {"available": True, "format": "PEDRAW1", "events": events,

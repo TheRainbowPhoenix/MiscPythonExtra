@@ -2,6 +2,7 @@ name: Headless inspector checks
 on:
   push:
     paths:
+      - 'AGENTS.md'
       - 'tools/pe-headless/**'
       - '.github/workflows/pe-headless.yml'
   pull_request:
@@ -23,6 +24,8 @@ jobs:
           sudo apt-get install -y python3-tk python3-pil xvfb
       - name: Test binary event parser and SHM recording
         run: python3 tools/pe-headless/test_drawtrace.py
+      - name: Test headless runtime report parser
+        run: python3 tools/pe-headless/test_runtime_report.py
       - name: Test standalone USB bridge
         run: python3 tools/pe-headless/test_usb_bridge.py
       - name: Verify optimized raytracer emits identical frame pixels

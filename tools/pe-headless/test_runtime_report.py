@@ -22,6 +22,7 @@ class RuntimeReportTests(unittest.TestCase):
             self.assertEqual(result["methods"]["drect"]["total_ns"], 13)
             self.assertEqual(result["frame_interval_ns"]["max"], 20)
             self.assertEqual(result["frame_draw_ns"]["max"], 11)
+            self.assertEqual(result["frame_draw_ns"]["median"], 9)
             path.write_bytes(b"bad")
             with self.assertRaises(ValueError):
                 summarize_trace(path)
