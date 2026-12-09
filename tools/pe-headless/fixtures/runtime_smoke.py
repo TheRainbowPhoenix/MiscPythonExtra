@@ -25,11 +25,15 @@ assert value == 332833500
 print("PE_METRIC " + json.dumps({"phase": "compute", "checksum": value,
                                  "elapsed_us": time.ticks_diff(time.ticks_us(), start)}))
 if gint is not None:
-    gint.trace_reset()
+    if hasattr(gint, "trace_reset"): gint.trace_reset()
     for i in range(3):
         gint.dclear(gint.C_WHITE)
         gint.drect(10+i, 20, 40+i, 50, gint.C_BLUE)
         gint.dtext(10, 60, gint.C_BLACK, "PythonExtra")
         gint.dupdate()
-    print("PE_METRIC " + json.dumps({"phase": "graphics", "trace_stats": gint.trace_stats()}))
+    if hasattr(gint, "trace_stats"):
+        print("PE_METRIC " + json.dumps({"phase": "graphics", "trace_stats": gint.trace_stats()}))
+    else:
+        assert gint.dgetpixel(12, 20) == gint.C_BLUE
+        print("PE_METRIC " + json.dumps({"phase": "graphics", "instrument": True}))
 sample("after")

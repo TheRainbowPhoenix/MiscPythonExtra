@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8"><title>PythonExtra WASM preview</title>
+<h1>PythonExtra WASM instrument</h1>
+<p>Serve this folder over HTTP with micropython.mjs and micropython.wasm beside this file. Run trusted finite scripts only.</p>
+<textarea id="source" rows="10" cols="58">import gint
+gint.dclear(gint.C_WHITE)
+gint.drect(30,40,180,120,gint.C_BLUE)
+gint.dtext(30,140,gint.C_BLACK,"PythonExtra WASM")
+gint.dupdate()
+</textarea><br><button id="run">Run finite script</button><pre id="log"></pre><canvas id="screen"></canvas>
+<script type="module">
+import {loadMicroPython} from "./micropython.mjs";
+import {runPythonExtra,drawRGB565} from "./pe_web.mjs";
+const log=document.querySelector("#log"), button=document.querySelector("#run");
+button.onclick=async()=>{
+    button.disabled=true;log.textContent="";
+    try {
+        const mp=await loadMicroPython({stdout:s=>log.textContent+=s+"\n",stderr:s=>log.textContent+=s+"\n"});
+        const result=await runPythonExtra(mp,document.querySelector("#source").value,{variant:"instrument",graphicsOnly:true});
+        const frame=result.files["frames.rgb565"];
+        if(frame?.length)drawRGB565(document.querySelector("#screen"),frame.slice(-320*528*2));
+        log.textContent+="Execution: "+result.execution_ms.toFixed(3)+" ms\n";
+    }catch(error){log.textContent+=String(error);}finally{button.disabled=false;}
+};
+</script>

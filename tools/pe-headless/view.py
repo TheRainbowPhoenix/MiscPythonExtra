@@ -4,7 +4,7 @@
 Native lightweight host: PE_DRAW_TRACE=/tmp/scene.draw micropython file.py
 Inspect: python tools/pe-headless/view.py --trace /tmp/scene.draw
 
-Full Windows SHM host: python tools/pe-headless/view.py --shm SESSION/screen.mmap
+Full Windows/Linux SHM host: python tools/pe-headless/view.py --shm SESSION/screen.mmap
 Click Record before drawing. SHM screen readers remain independent.
 """
 import argparse
@@ -17,7 +17,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk, messagebox
 
 from drawtrace import (
-    DrawEvent, FileTraceReader, SharedMemoryTraceReader, FrameStore, RecorderThread
+    DrawEvent, FileTraceReader, SharedMemoryTraceReader, InstrumentFileReader, FrameStore, RecorderThread
 )
 
 CHROME = "#f2f2f3"
@@ -657,7 +657,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     group=p.add_mutually_exclusive_group()
     group.add_argument("--trace",type=Path,help="PE_DRAW_TRACE recording file")
-    group.add_argument("--shm",type=Path,help="full Windows PE_MAP screen.mmap")
+    group.add_argument("--shm",type=Path,help="full native PE_MAP screen.mmap")
+    group.add_argument("--events",type=Path,help="offline native/WASM instrument events.bin")
     group.add_argument("--demo",action="store_true",help="show built-in example recording")
     p.add_argument("--source",type=Path,help="program to inspect in Sources tab")
     p.add_argument("--remote-log",type=Path,help="JSONL USB trace produced by the loopback proxy")
@@ -665,7 +666,8 @@ def main():
     p.add_argument("--screenshot-tab",default="Graphics",choices=("Performance","Console","Sources","Storage","Timelines","Graphics","Remote"))
     args=p.parse_args()
     reader=FileTraceReader(args.trace) if args.trace else (
-        SharedMemoryTraceReader(args.shm) if args.shm else None)
+        SharedMemoryTraceReader(args.shm) if args.shm else (
+        InstrumentFileReader(args.events) if args.events else None))
     root=tk.Tk()
     app=Inspector(root,reader=reader,source=args.source,demo=args.demo,remote_log=args.remote_log)
     if args.screenshot:

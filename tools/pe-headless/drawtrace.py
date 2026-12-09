@@ -1,7 +1,7 @@
 """Cross-platform Graphics recording readers for PythonExtra headless and SHM hosts.
 
 The lightweight hosts write 32-byte records when PE_DRAW_TRACE is enabled.
-The full Windows instrumentation host writes 256-byte events into its existing
+The full instrumentation hosts writes 256-byte events into its existing
 SPSC shared-memory trace ring while H_FLAGS bit 0x100 is enabled.
 The consumer never requests a framebuffer copy from the MicroPython process.
 """
@@ -188,3 +188,29 @@ class RecorderThread(threading.Thread):
         self.stop_event.set()
         self.join(timeout=2)
         self.reader.close()
+
+
+class InstrumentFileReader:
+    """Offline 256-byte native events, including source call sites (no geometry)."""
+    def __init__(self,path):
+        self.path=Path(path)
+        self.offset=0
+    def read(self):
+        if not self.path.is_file():
+            return []
+        with self.path.open("rb") as f:
+            f.seek(self.offset)
+            raw=f.read(4*1024*1024)
+        count=len(raw)//256
+        self.offset+=count*256
+        events=[]
+        for i in range(count):
+            offset=i*256
+            stamp,kind,value,_=struct.unpack_from("<QIii",raw,offset)
+            if 41<=kind<=55:
+                parts=raw[offset+20:offset+256].split(b"\0",1)[0].decode("utf-8","replace").split("\n")
+                events.append(DrawEvent(stamp*1000,parts[0] or METHODS[kind-40],
+                                        max(value,0)*1000,(),kind-40,tuple(parts[1:])))
+        return events
+    def close(self):
+        pass

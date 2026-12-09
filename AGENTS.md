@@ -6,20 +6,13 @@ Work in PythonExtra first. Iterate on gameplay, GUI, input and typography at the
 
 | Runtime | Use | Limits |
 | --- | --- | --- |
-| PythonExtra fxcp_headless Linux i386 | Actual MicroPython, native gint API, 32-bit pointer model, draw-call traces, input injection, virtual USB, asset and logic tests | Counts/geometry only: no pixel framebuffer or custom font rasterization. Host timings are not device timings. |
-| Windows fxcp_instrument | Native SHM screen reader, Graphics recorder, USB bridge | Windows, custom font rasterization still limited; one consumer owns the trace ring. |
+| PythonExtra fxcp_headless Linux/Windows i386 | Actual MicroPython, native gint API, 32-bit pointer model, draw-call traces, input injection, virtual USB, asset and logic tests | Counts/geometry only: no pixel framebuffer or custom font rasterization. Host timings are not device timings. |
+| Linux/Windows fxcp_instrument | Native SHM screen reader, Graphics recorder, USB bridge | custom font rasterization still limited; one consumer owns the trace ring. |
 | CPython + repository gint.py (pygame) | Interactive visual iteration, screenshots, Python debugging and layout | Simulator, not proof of device compatibility or memory/performance. Keep it off calculator. |
-| PythonExtra PyScript WASM | Node/Deno pure MicroPython logic and heap observations | Current CI artifact does not include gint. Do not silently substitute a fake gint or claim GUI support. Single-file runner below; assets/imports need explicit VFS staging. |
+| WASM fxcp_headless / fxcp_instrument | Native C gint, Node/Deno/browser, timed draw calls; full variant exports real RGB565 frames and VM/storage events | No native USB or blocking checkpoints. Explicit VFS asset staging. Legacy PyScript WASM remains plain. |
 | Physical ClassPad | Final pixels, actual font metrics, touch/keyboard, RAM, frame/transfer timing | Required before claiming hardware performance. |
 
-CI: [Linux headless workflow](https://github.com/TheRainbowPhoenix/PythonExtra/actions/workflows/fxcp-headless-linux.yml), [WASM workflow](https://github.com/TheRainbowPhoenix/PythonExtra/actions/workflows/ports_webassembly.yml), [Windows workflow](https://github.com/TheRainbowPhoenix/PythonExtra/actions/workflows/fxcp-headless.yml). Choose successful runs on `ci/fxcp-headless-linux`; record commit, artifact ID/hash and runtime in reports. Download with GitHub CLI (logged in):
-```sh
-gh run download 48394420220 -R TheRainbowPhoenix/PythonExtra -n PythonExtra-fxcp-headless-linux-i386 -D /tmp/pe-linux
-tar -xzf /tmp/pe-linux/PythonExtra-fxcp-headless-linux-i386.tar.gz -C /tmp/pe-linux
-gh run download 48394420411 -R TheRainbowPhoenix/PythonExtra -n PythonExtra-webassembly-pyscript -D /tmp/pe-wasm
-/tmp/pe-linux/micropython -c "import gint,struct; assert struct.calcsize('P')==4; print(gint.trace_stats())"
-```
-The [artifact smoke CI](https://github.com/TheRainbowPhoenix/PythonExtra/actions/runs/48398424893) passed Linux traced/untraced, Node and Deno execution; its [evidence ZIP](https://github.com/TheRainbowPhoenix/PythonExtra/actions/runs/48398424893/artifacts/16331761929) contains the actual JSON/logs/trace. These run IDs are a known green reference, not permanent downloads; substitute a newer successful run when expired. On Debian/Ubuntu x86-64 install libc6-i386 if the ELF loader is missing. Some cloud sandboxes disable i386 execution; use an x86-64 CI runner with 32-bit support, not CPython as a substitute.
+CI: [fxcp-headless](https://github.com/TheRainbowPhoenix/PythonExtra/actions/workflows/fxcp-headless.yml) builds all platforms and validates artifacts from the same run. Choose a successful main run and record commit/artifact hash. Planned rolling release: [headless-tools](https://github.com/TheRainbowPhoenix/PythonExtra/releases/tag/headless-tools). For current binaries use `gh run download RUN_ID -R TheRainbowPhoenix/PythonExtra -n ARTIFACT -D out`, where ARTIFACT is PythonExtra-fxcp-{headless,instrument}-{linux-i386,win32,wasm}. Linux artifacts contain a tar.gz preserving executable mode; on Debian/Ubuntu x86-64 install libc6-i386 if needed. No emulation of i386 on unsupported sandboxes is implied.
 
 ## 2. Repeatable agent loop
 
@@ -28,7 +21,7 @@ From the repository root, use a fresh output directory for each run:
 python3 tools/pe-headless/runtime_report.py --exe /tmp/pe-linux/micropython \
   --script tools/pe-headless/fixtures/runtime_smoke.py --out /tmp/pe-native --timeout 15
 python3 tools/pe-headless/runtime_report.py --wasm /tmp/pe-wasm/micropython.mjs \
-  --runtime node --script tools/pe-headless/fixtures/runtime_smoke.py --out /tmp/pe-wasm-node
+  --runtime node --variant headless --script tools/pe-headless/fixtures/runtime_smoke.py --out /tmp/pe-wasm-node
 # Same command with --runtime deno and a different --out for Deno 2.
 python3 tools/pe-headless/view.py --trace /tmp/pe-native/graphics.draw \
   --source tools/pe-headless/fixtures/runtime_smoke.py
@@ -82,7 +75,7 @@ try:
 finally:
     g.dfont(None)
 ```
-Native headless traces only establish calls/geometry, not glyph rendering. The pygame simulator may use its default bitmap even for custom fonts; check capability before trusting screenshots, then validate real device pixels. Alternative: bake static labels/glyph atlas as P4 RGB565 sprites offline (TinyKing build_hud.py uses Pillow ImageFont.truetype at 8/10 px; HUD labels baked once; changed digit cells use dsubimage). Do not ship desktop font builders or entire TTF files to calculator. For dynamic text use generated font or a bounded bitmap atlas, not per-character file reads.
+Native/WASM headless traces only establish calls/geometry, not glyph rendering. Full instrumentation on each platform supports built-in bitmap fonts, but not custom rasterization. The pygame simulator may use its default bitmap even for custom fonts; check capability before trusting screenshots, then validate real device pixels. Alternative: bake static labels/glyph atlas as P4 RGB565 sprites offline (TinyKing build_hud.py uses Pillow ImageFont.truetype at 8/10 px; HUD labels baked once; changed digit cells use dsubimage). Do not ship desktop font builders or entire TTF files to calculator. For dynamic text use generated font or a bounded bitmap atlas, not per-character file reads.
 
 ## 5. PAK / GMPAK assets
 
@@ -108,3 +101,6 @@ Compare [CPyVid/CPVid.py](https://github.com/TheRainbowPhoenix/CPyVid/blob/maste
 ## 7. Agent deliverables
 
 For every optimization: provide exact commands, commit/artifact/runtime, input fixture, status/exit code, before/after timings and heap snapshots, draw stats, correctness assertion and any pixel/device validation not done. Save JSON plus raw evidence, not just screenshots or prose. Keep changes incremental and preserve human interactive workflow. Do not call host results hardware FPS, mock output real pixels, or a passing API-name check functional coverage.
+### Cross-platform full-host capture
+
+Use `runtime_report.py --exe micropython.exe --variant instrument --script app.py --out session` or the corresponding Linux executable. WASM uses `--wasm micropython.mjs --variant instrument --runtime deno`; stage each asset with `--asset`. For raytracer regression use `profile_matrix.py` (same original/optimized scripts, three untraced trials and captured draw counts; instrument compares actual RGB565 frame hashes). Open `events.bin` with `view.py --events` for offline call sites. Do not equate headless counters with pixels; browser/Node/Deno all use the compiled C backend, not a shim. Browser runs should be finite or use a Worker. See the [tool README](tools/pe-headless/README.md).
