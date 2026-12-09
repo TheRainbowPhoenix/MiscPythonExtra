@@ -88,7 +88,7 @@ def main():
     p.add_argument("--cwd", type=Path, help="defaults to script directory")
     p.add_argument("--out", type=Path, required=True, help="new directory for report and raw data")
     p.add_argument("--timeout", type=float, default=15)
-    p.add_argument("--no-trace", action="store_true", help="native baseline without draw recording")
+    p.add_argument("--no-trace", action="store_true", help="baseline without draw recording")
     a = p.parse_args()
     if not math.isfinite(a.timeout) or a.timeout <= 0:
         p.error("--timeout must be positive and finite")
@@ -157,6 +157,8 @@ def main():
                               "headless geometry trace is not a framebuffer",
                               "killed runs can lose buffered trace records"]}
     frame_file = out / "frames.rgb565"
+    if status == "ok" and variant != "plain" and not a.no_trace and not graphics["available"]:
+        report["status"] = status = "missing_trace"
     if frame_file.is_file():
         frame_bytes = 320*528*2
         hashes = []
@@ -169,6 +171,8 @@ def main():
                     break
                 hashes.append(hashlib.sha256(pixels).hexdigest())
         report["framebuffer"] = {"width": 320, "height": 528, "format": "RGB565LE", "hashes": hashes}
+        if status == "ok" and graphics["available"] and len(hashes) != graphics["completed_frames"]:
+            report["status"] = status = "frame_count_mismatch"
     if a.wasm:
         report["wasm_sha256"] = sha256(binary.with_name("micropython.wasm"))
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

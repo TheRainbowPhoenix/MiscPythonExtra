@@ -11,7 +11,7 @@ export async function runPythonExtra(mp, source, {variant="plain", capture=true,
     mp.FS.mkdir("/work");
     for (const [name, data] of Object.entries(assets)) {
         const parts = name.split("/");
-        if (parts.some(p=>!p || p==="." || p===".." || p.includes("\\\\"))) throw Error("invalid VFS asset path");
+        if (parts.some(p=>!p || p==="." || p===".." || p.includes("\\"))) throw Error("invalid VFS asset path");
         for (let i=1;i<parts.length;i++) {
             const dir="/work/"+parts.slice(0,i).join("/");
             if (!mp.FS.analyzePath(dir).exists) mp.FS.mkdir(dir);

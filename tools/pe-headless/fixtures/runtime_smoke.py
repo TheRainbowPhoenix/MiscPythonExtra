@@ -20,7 +20,9 @@ print("PE_METRIC " + json.dumps({"phase": "capabilities", "gint": gint is not No
                                  "version": sys.version}))
 sample("before")
 start = time.ticks_us()
-value = sum(i * i for i in range(1000))
+value = 0
+for i in range(1000):
+    value += i*i
 assert value == 332833500
 print("PE_METRIC " + json.dumps({"phase": "compute", "checksum": value,
                                  "elapsed_us": time.ticks_diff(time.ticks_us(), start)}))
