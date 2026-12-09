@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from drawtrace import (
     DrawEvent, EVENT, TRACE_HEADER, FileTraceReader, SharedMemoryTraceReader,
-    FrameStore, SHM_SIZE, SHM_RING, SHM_CTRL, SHM_FLAGS, RECORD_FLAG
+    FrameStore, InstrumentFileReader, SHM_SIZE, SHM_RING, SHM_CTRL, SHM_FLAGS, RECORD_FLAG
 )
 
 class TraceTests(unittest.TestCase):
@@ -28,6 +28,24 @@ class TraceTests(unittest.TestCase):
             self.assertEqual(store.append(second),1)
             self.assertEqual(len(store.frames),2)
             self.assertEqual(store.summary(store.frames[0])[0][0],"drect")
+
+    def test_offline_instrument_trace_and_pixels(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"events.bin"
+            record=bytearray(256)
+            struct.pack_into("<QIii",record,0,123,49,12,0)
+            label=b"dupdate\napp.py|22|draw"
+            record[20:20+len(label)]=label
+            path.write_bytes(record)
+            size=320*528*2
+            (path.parent/"frames.rgb565").write_bytes(b"\x00"*size+b"\xff"*size)
+            reader=InstrumentFileReader(path)
+            event=reader.read()[0]
+            self.assertEqual((event.name,event.duration_ns,event.stack),("dupdate",12000,("app.py|22|draw",)))
+            self.assertEqual(reader.framebuffer(0),b"\x00"*size)
+            self.assertEqual(reader.framebuffer(1),b"\xff"*size)
+            self.assertIsNone(reader.framebuffer(2))
+            self.assertEqual(reader.read(),[])
 
     def test_shm_graphics_stack_and_frame_boundary(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -212,5 +212,13 @@ class InstrumentFileReader:
                 events.append(DrawEvent(stamp*1000,parts[0] or METHODS[kind-40],
                                         max(value,0)*1000,(),kind-40,tuple(parts[1:])))
         return events
+    def framebuffer(self, index):
+        path=self.path.with_name('frames.rgb565')
+        size=320*528*2
+        if index<0 or not path.is_file(): return None
+        with path.open('rb') as f:
+            f.seek(index*size)
+            pixels=f.read(size)
+        return pixels if len(pixels)==size else None
     def close(self):
         pass

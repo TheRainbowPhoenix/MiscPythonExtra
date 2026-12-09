@@ -260,9 +260,24 @@ class Inspector:
     def _storage(self):
         self._label(self.body,"Storage operations",bg="#f7f7f8",
                     font=("Segoe UI",12,"bold"),anchor="w").pack(fill="x",ipady=10,padx=8)
-        self._label(self.body,"Storage tracing requires an attached full instrumentation "
-                    "session. Graphics recordings contain no filesystem operations.",
-                    bg="white",fg=MUTED,anchor="w").pack(fill="x",padx=18,pady=16)
+        path=self.reader.path.with_name("storage.bin") if isinstance(self.reader,InstrumentFileReader) else None
+        if path and path.is_file():
+            tree=ttk.Treeview(self.body,columns=("time","kind","fd","bytes","path"),show="headings")
+            for key,title,width in (("time","Time (µs)",100),("kind","Operation",100),("fd","FD",50),("bytes","Value",80),("path","Name",360)):
+                tree.heading(key,text=title);tree.column(key,width=width)
+            tree.pack(fill="both",expand=True,padx=12,pady=12)
+            import struct
+            with path.open("rb") as f:
+                for _ in range(5000):
+                    record=f.read(256)
+                    if len(record)!=256: break
+                    stamp,kind,value,extra=struct.unpack_from("<QIii",record)
+                    if kind not in (6,7,8,9): continue
+                    label=record[20:].split(b"\0",1)[0].decode("utf-8","replace")
+                    tree.insert("","end",values=(stamp,{6:"open",7:"read",8:"write",9:"close"}[kind],value,extra,label))
+        else:
+            self._label(self.body,"Open an instrument capture with storage.bin for recorded filesystem operations.",
+                        bg="white",fg=MUTED,anchor="w").pack(fill="x",padx=18,pady=16)
 
     def _remote(self):
         from remote_panel import RemotePanel
@@ -501,10 +516,11 @@ class Inspector:
             return
         canvas.delete("all")
         w=max(210,canvas.winfo_width()); h=max(250,canvas.winfo_height())
-        if isinstance(self.reader,SharedMemoryTraceReader):
+        if isinstance(self.reader,(SharedMemoryTraceReader,InstrumentFileReader)):
             # Read published RGB565 pixels directly from the versioned SHM
             # mapping. No data is requested from, or serialized by, the VM.
-            raw=self.reader.framebuffer()
+            raw=(self.reader.framebuffer(self.selected_frame) if isinstance(self.reader,InstrumentFileReader)
+                 else self.reader.framebuffer())
             if raw is not None:
                 try:
                     from PIL import Image, ImageTk
@@ -518,12 +534,16 @@ class Inspector:
                 except (ImportError,ValueError):
                     # Fall back to geometry when optional Pillow is missing.
                     pass
+        if isinstance(self.reader,InstrumentFileReader):
+            canvas.create_text(w/2,h/2,text='No recorded pixels (or Pillow unavailable)',fill=MUTED,width=w-30)
+            return
         # A command footprint preview for trace-only builds, not raster output.
         scale=min((w-22)/320,(h-22)/528)
         ox=(w-320*scale)/2;oy=(h-528*scale)/2
         canvas.create_rectangle(ox,oy,ox+320*scale,oy+528*scale,
                                 fill="#ffffff",outline="#bcbfc2")
         for event in frame[-1500:]:
+            if not event.args: continue
             x,y,a,b=(list(event.args)+[0,0,0,0])[:4]
             if event.name=="drect":
                 canvas.create_rectangle(ox+x*scale,oy+y*scale,ox+a*scale,oy+b*scale,
