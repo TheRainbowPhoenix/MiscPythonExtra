@@ -57,6 +57,12 @@ def capture_native(cmd, cwd, out, env, stdout, stderr, timeout, graphics_only=Fa
                             assert not get(7) & 1
                             frames.write(mem[4096:4096+FRAME])
                             frame_count = current
+                        # Drain again while the producer is stopped. The first drain
+                        # may have observed a cursor from before the checkpoint.
+                        # Releasing early can accumulate two frames and overflow
+                        # the 1024-entry ring on a slow Windows consumer.
+                        drops = (drain(1024,400000,1024,events),
+                                 drain(1240,664000,512,storage))
                         put(15, (get(15)+1)&0xffffffff)
                     rc = process.poll()
                     if rc is not None:
