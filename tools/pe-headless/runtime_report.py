@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Run trusted PythonExtra programs without a GUI; save machine-readable evidence."""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from drawtrace import EVENT, METHODS, TRACE_HEADER
+
+
+def summarize_trace(path):
+    if not path.is_file():
+        return {"available": False, "reason": "no native drawing trace"}
+    methods = {}
+    frames = []
+    calls = draw_ns = events = 0
+    prev_update = None
+    with path.open("rb") as f:
+        if f.read(len(TRACE_HEADER)) != TRACE_HEADER:
+            raise ValueError("invalid PEDRAW1 trace header")
+        while True:
+            raw = f.read(EVENT.size)
+            if len(raw) != EVENT.size:
+                trailing = len(raw)
+                break
+            stamp, kind, duration, *_ = EVENT.unpack(raw)
+            name = METHODS.get(kind, "method_%d" % kind)
+            item = methods.setdefault(name, {"calls": 0, "total_ns": 0, "max_ns": 0})
+            item["calls"] += 1
+            item["total_ns"] += duration
+            item["max_ns"] = max(item["max_ns"], duration)
+            events += 1
+            calls += 1
+            draw_ns += duration
+            if name == "dupdate":
+                frames.append({"calls": calls, "draw_ns": draw_ns,
+                               "interval_ns": None if prev_update is None else stamp - prev_update})
+                prev_update = stamp
+                calls = draw_ns = 0
+    def stats(values):
+        if not values:
+            return None
+        values = sorted(values)
+        return {"min": values[0], "median": values[(len(values)-1)//2],
+                "p95": values[math.ceil(.95*len(values))-1], "max": values[-1],
+                "mean": sum(values)/len(values)}
+    return {"available": True, "format": "PEDRAW1", "events": events,
+            "completed_frames": len(frames), "unfinished_calls": calls,
+            "trailing_bytes": trailing, "methods": methods,
+            "frame_draw_ns": stats([f["draw_ns"] for f in frames]),
+            "frame_interval_ns": stats([f["interval_ns"] for f in frames if f["interval_ns"] is not None]),
+            "calls_per_frame": stats([f["calls"] for f in frames])}
+
+
+def sha256(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--exe", type=Path, help="native fxcp_headless executable")
+    target.add_argument("--wasm", type=Path, help="CI micropython.mjs (wasm beside it)")
+    p.add_argument("--runtime", choices=("node", "deno"), default="node")
+    p.add_argument("--script", type=Path, required=True)
+    p.add_argument("--cwd", type=Path, help="defaults to script directory")
+    p.add_argument("--out", type=Path, required=True, help="new directory for report and raw data")
+    p.add_argument("--timeout", type=float, default=15)
+    p.add_argument("--no-trace", action="store_true", help="native baseline without draw recording")
+    a = p.parse_args()
+    if not math.isfinite(a.timeout) or a.timeout <= 0:
+        p.error("--timeout must be positive and finite")
+    script, out = a.script.resolve(strict=True), a.out.resolve()
+    cwd = a.cwd.resolve(strict=True) if a.cwd else script.parent
+    binary = (a.exe or a.wasm).resolve(strict=True)
+    out.mkdir(parents=True, exist_ok=False)
+    trace = out / "graphics.draw"
+    env = dict(os.environ)
+    env.pop("PE_DRAW_TRACE", None)
+    if a.exe:
+        cmd = [str(binary), str(script)]
+        if not a.no_trace:
+            env["PE_DRAW_TRACE"] = str(trace)
+    else:
+        runner = Path(__file__).with_name("wasm_run.mjs").resolve()
+        cmd = ([a.runtime] if a.runtime == "node" else
+               ["deno", "run", "--allow-read", "--allow-env", "--allow-sys"])
+        cmd += [str(runner), str(binary), str(script)]
+    start = time.monotonic_ns()
+    status, rc, error = "ok", None, None
+    with (out / "stdout.txt").open("wb") as stdout, (out / "stderr.txt").open("wb") as stderr:
+        try:
+            result = subprocess.run(cmd, cwd=cwd, env=env, stdout=stdout, stderr=stderr,
+                                    stdin=subprocess.DEVNULL, timeout=a.timeout)
+            rc = result.returncode
+            if rc:
+                status = "error"
+        except subprocess.TimeoutExpired:
+            status = "timeout"
+        except OSError as exc:
+            status, error = "launch_error", str(exc)
+    elapsed = time.monotonic_ns() - start
+    metrics = []
+    with (out / "stdout.txt").open("r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.startswith("PE_METRIC "):
+                try:
+                    value = json.loads(line[len("PE_METRIC "):])
+                    if isinstance(value, dict):
+                        metrics.append(value)
+                except ValueError:
+                    pass
+    try:
+        graphics = summarize_trace(trace)
+    except ValueError as exc:
+        graphics = {"available": False, "reason": str(exc)}
+        if status == "ok":
+            status = "invalid_trace"
+    report = {"schema": 1, "backend": "native" if a.exe else a.runtime + "-wasm",
+              "status": status, "exit_code": rc, "error": error, "wall_ns": elapsed,
+              "timeout_s": a.timeout, "script": str(script), "script_sha256": sha256(script),
+              "binary": str(binary), "binary_sha256": sha256(binary),
+              "cwd": str(cwd), "command": cmd, "graphics": graphics, "metrics": metrics,
+              "trace_requested": bool(a.exe and not a.no_trace),
+              "limitations": ["host timing, not calculator timing",
+                              "native geometry trace is not a framebuffer",
+                              "killed runs can lose buffered trace records"]}
+    if a.wasm:
+        report["wasm_sha256"] = sha256(binary.with_name("micropython.wasm"))
+    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report))
+    return 0 if status == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
